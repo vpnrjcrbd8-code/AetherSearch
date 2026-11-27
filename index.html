@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AetherGlass — Pencarian Aman &amp; VPN</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        /* Font utama dan font monospace untuk IP & metrik */
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #090d16;
+            color: #e2e8f0;
+            overflow-x: hidden;
+        }
+
+        .font-mono-code {
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+        }
+
+        /* Latar belakang lembut bergaya kaca transparan */
+        .ambient-bg {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            background:
+                radial-gradient(circle at 18% 20%, rgba(56, 189, 248, 0.14), transparent 42%),
+                radial-gradient(circle at 82% 18%, rgba(16, 185, 129, 0.12), transparent 40%),
+                radial-gradient(circle at 50% 85%, rgba(99, 102, 241, 0.12), transparent 48%),
+                linear-gradient(180deg, #090d16 0%, #0d1322 100%);
+        }
+
+        /* Permukaan kaca buram utama */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.56);
+            backdrop-filter: blur(18px) saturate(135%);
+            -webkit-backdrop-filter: blur(18px) saturate(135%);
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            box-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.55);
+        }
+
+        /* Permukaan kaca tipis untuk kartu dan tombol */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.04);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+        }
+
+        .glass-card:hover {
+            background: rgba(255, 255, 255, 0.075);
+            border-color: rgba(255, 255, 255, 0.16);
+        }
+
+        /* Scrollbar halus */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.22);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-emerald-400/20 selection:text-emerald-200">
+    <!-- Latar belakang gradasi halus -->
+    <div class="ambient-bg" aria-hidden="true"></div>
+
+    <!-- Notifikasi ringan non-blocking -->
+    <div id="toastArea" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-xs w-full px-3 sm:px-0"></div>
+
+    <!-- Bilah navigasi atas -->
+    <header class="w-full sticky top-0 z-30 border-b border-white/10 bg-slate-950/45 backdrop-blur-xl">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <!-- Brand -->
+            <button type="button" onclick="resetSearchView()" class="flex items-center gap-2.5 text-left group focus:outline-none">
+                <span class="w-8 h-8 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-emerald-300 group-hover:bg-white/15 transition">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3l7 4v5c0 5-3 8.5-7 9-4-.5-7-4-7-9V7l7-4z"></path>
+                        <circle cx="12" cy="11.5" r="2"></circle>
+                    </svg>
+                </span>
+                <div>
+                    <span class="text-sm sm:text-base font-medium tracking-tight text-white">AetherGlass</span>
+                    <span class="hidden sm:inline-block ml-2 text-[11px] text-slate-400">Pencarian Privat</span>
+                </div>
+            </button>
+
+            <!-- Ringkasan status VPN & pelacak -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full glass-card text-xs">
+                    <span id="headerVpnDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span id="headerVpnText" class="text-slate-200">VPN Aktif</span>
+                    <span class="text-slate-600">•</span>
+                    <span id="headerIpText" class="font-mono-code text-[11px] text-slate-400">185.159.157.42</span>
+                </div>
+
+                <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-card text-xs">
+                    <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
+                    <span class="text-slate-400 hidden sm:inline">Diblokir:</span>
+                    <span id="headerBlockedCount" class="font-mono-code font-medium text-emerald-300">142</span>
+                </div>
+
+                <button
+                    type="button"
+                    onclick="clearSessionTraces()"
+                    class="px-3 py-1.5 rounded-full text-xs font-medium text-slate-200 hover:text-white bg-white/10 hover:bg-white/15 border border-white/10 transition"
+                >
+                    Hapus Jejak
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Konten utama -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
+        <!-- Kotak pencarian utama transparan -->
+        <section aria-label="Pencarian utama" class="max-w-3xl mx-auto text-center space-y-5">
+            <div class="space-y-2">
+                <h1 class="text-2xl sm:text-4xl font-light tracking-tight text-white">
+                    Telusuri lebih tenang dan privat
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-400 max-w-xl mx-auto">
+                    Pencarian terenkripsi dengan terowongan VPN virtual, pembersihan parameter pelacak, dan proteksi kebocoran DNS/WebRTC.
+                </p>
+            </div>
+
+            <form id="searchForm" onsubmit="handleSearchSubmit(event)" class="glass-panel rounded-2xl p-2 sm:p-2.5 flex items-center gap-2">
+                <span class="pl-2.5 text-slate-400 shrink-0" aria-hidden="true">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <path d="m21 21-4.3-4.3"></path>
+                    </svg>
+                </span>
+
+                <input
+                    id="searchInput"
+                    type="search"
+                    autocomplete="off"
+                    placeholder="Cari topik, keamanan siber, jaringan, atau privasi..."
+                    oninput="handleSearchInput()"
+                    class="w-full bg-transparent text-sm sm:text-base text-white placeholder-slate-400/75 px-2 py-2 focus:outline-none"
+                >
+
+                <button
+                    id="clearInputBtn"
+                    type="button"
+                    onclick="clearSearchInput()"
+                    aria-label="Bersihkan kata kunci"
+                    class="hidden px-2.5 py-1.5 rounded-xl text-xs text-slate-400 hover:text-white hover:bg-white/10 transition shrink-0"
+                >
+                    Bersihkan
+                </button>
+
+                <button
+                    type="submit"
+                    class="px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-white/15 hover:bg-white/25 text-white border border-white/15 transition shrink-0"
+                >
+                    Cari
+                </button>
+            </form>
+
+            <!-- Pintasan kata kunci cepat -->
+            <div class="flex flex-wrap items-center justify-center gap-2 text-xs">
+                <span class="text-slate-500">Topik populer:</span>
+                <button type="button" onclick="applyPresetQuery('Keamanan VPN & Enkripsi')" class="px-3 py-1 rounded-full glass-card text-slate-300 hover:text-white">
+                    Keamanan VPN &amp; Enkripsi
+                </button>
+                <button type="button" onclick="applyPresetQuery('Proteksi Kebocoran DNS')" class="px-3 py-1 rounded-full glass-card text-slate-300 hover:text-white">
+                    Proteksi Kebocoran DNS
+                </button>
+                <button type="button" onclick="applyPresetQuery('Privasi Data Browser')" class="px-3 py-1 rounded-full glass-card text-slate-300 hover:text-white">
+                    Privasi Data Browser
+                </button>
+            </div>
+        </section>
+
+        <!-- Panel Kontrol VPN & Pengaman Data -->
+        <section aria-label="Kontrol VPN dan Privasi" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- Kartu VPN (7 kolom) -->
+            <div class="lg:col-span-7 glass-panel rounded-2xl p-5 sm:p-6 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+                    <div class="flex items-center gap-3">
+                        <span id="vpnStatusBadgeDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.7)]"></span>
+                        <div>
+                            <h2 class="text-sm sm:text-base font-medium text-white">Kontrol Terowongan VPN</h2>
+                            <p id="vpnConnectionSubtitle" class="text-xs text-slate-400">Terhubung aman melalui node terenkripsi</p>
+                        </div>
+                    </div>
+
+                    <button
+                        id="vpnToggleBtn"
+                        type="button"
+                        onclick="toggleVpn()"
+                        aria-pressed="true"
+                        class="px-4 py-1.5 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/30 transition"
+                    >
+                        VPN: ON
+                    </button>
+                </div>
+
+                <!-- Metrik IP Virtual & Latensi -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="glass-card rounded-xl p-3.5">
+                        <div class="text-[11px] text-slate-400 mb-1">Lokasi Server</div>
+                        <div id="activeServerName" class="text-sm font-medium text-white">Switzerland</div>
+                        <div id="activeServerCity" class="text-[11px] text-slate-400">Zurich • CH-01</div>
+                    </div>
+
+                    <div class="glass-card rounded-xl p-3.5">
+                        <div class="text-[11px] text-slate-400 mb-1">Alamat IP Virtual</div>
+                        <div id="virtualIpDisplay" class="font-mono-code text-sm font-medium text-emerald-300">185.159.157.42</div>
+                        <div id="ipMaskNote" class="text-[11px] text-slate-400">IP asli disembunyikan</div>
+                    </div>
+
+                    <div class="glass-card rounded-xl p-3.5">
+                        <div class="text-[11px] text-slate-400 mb-1">Latensi / Ping</div>
+                        <div id="pingDisplay" class="font-mono-code text-sm font-medium text-sky-300">14 ms</div>
+                        <div class="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
+                            <span id="pingQualityText">Sangat stabil</span>
+                            <button type="button" onclick="measurePingLatency()" class="text-slate-300 hover:text-white underline">
+                                Uji Ping
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pilihan Lokasi Server -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-300 font-medium">Pilih Lokasi Server</span>
+                        <span class="text-slate-500">Klik negara untuk beralih</span>
+                    </div>
+                    <div id="serverGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+                </div>
+            </div>
+
+            <!-- Kartu Pengaman Data & Privasi (5 kolom) -->
+            <div class="lg:col-span-5 glass-panel rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5">
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between border-b border-white/10 pb-4">
+                        <div>
+                            <h2 class="text-sm sm:text-base font-medium text-white">Perisai Data &amp; Privasi</h2>
+                            <p class="text-xs text-slate-400">Perlindungan aktif di sisi peramban</p>
+                        </div>
+                        <div class="text-right">
+                            <div id="blockedTrackersTotal" class="font-mono-code text-xl font-medium text-emerald-300">142</div>
+                            <div class="text-[10px] text-slate-400">Pelacak diblokir</div>
+                        </div>
+                    </div>
+
+                    <!-- Sakelar Perlindungan Privasi -->
+                    <div class="space-y-3 text-xs">
+                        <label class="flex items-center justify-between gap-3 p-3 rounded-xl glass-card cursor-pointer">
+                            <div>
+                                <div class="font-medium text-slate-200">Pembersih Parameter Pelacak</div>
+                                <div class="text-[11px] text-slate-400">Menghapus parameter seperti utm, fbclid, gclid</div>
+                            </div>
+                            <input
+                                id="toggleParamCleaner"
+                                type="checkbox"
+                                checked
+                                onchange="updatePrivacyOptions()"
+                                class="w-4 h-4 accent-emerald-400 rounded cursor-pointer shrink-0"
+                            >
+                        </label>
+
+                        <label class="flex items-center justify-between gap-3 p-3 rounded-xl glass-card cursor-pointer">
+                            <div>
+                                <div class="font-medium text-slate-200">Proteksi Kebocoran DNS / WebRTC</div>
+                                <div class="text-[11px] text-slate-400">Mengarahkan resolusi nama lewat jalur aman</div>
+                            </div>
+                            <input
+                                id="toggleDnsWebrtcGuard"
+                                type="checkbox"
+                                checked
+                                onchange="updatePrivacyOptions()"
+                                class="w-4 h-4 accent-emerald-400 rounded cursor-pointer shrink-0"
+                            >
+                        </label>
+
+                        <label class="flex items-center justify-between gap-3 p-3 rounded-xl glass-card cursor-pointer">
+                            <div>
+                                <div class="font-medium text-slate-200">Blokir Skrip Analitik &amp; Pixel</div>
+                                <div class="text-[11px] text-slate-400">Menyaring pelacak pihak ketiga saat menelusuri</div>
+                            </div>
+                            <input
+                                id="toggleScriptShield"
+                                type="checkbox"
+                                checked
+                                onchange="updatePrivacyOptions()"
+                                class="w-4 h-4 accent-emerald-400 rounded cursor-pointer shrink-0"
+                            >
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Tombol Hapus Jejak & Rotasi IP -->
+                <div class="pt-2 border-t border-white/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                    <span id="lastSanitizedPreview" class="text-[11px] font-mono-code text-slate-400 truncate">
+                        Status: Siap membersihkan URL
+                    </span>
+                    <button
+                        type="button"
+                        onclick="clearSessionTraces()"
+                        class="px-4 py-2 rounded-xl text-xs font-medium bg-white/10 hover:bg-white/20 text-white border border-white/15 transition shrink-0"
+                    >
+                        Hapus Jejak &amp; Rotasi IP
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Area Hasil Pencarian Interaktif -->
+        <section aria-label="Hasil pencarian" class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                <div class="flex items-center gap-2">
+                    <h2 id="resultsHeading" class="text-sm sm:text-base font-medium text-white">Hasil Pencarian Direkomendasikan</h2>
+                    <span id="resultsBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-mono-code bg-white/10 text-slate-300">
+                        6 hasil
+                    </span>
+                </div>
+                <div id="resultsMeta" class="text-xs text-slate-400">
+                    Jalur: Switzerland • Parameter pelacak dibersihkan otomatis
+                </div>
+            </div>
+
+            <div id="resultsList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </section>
+    </main>
+
+    <!-- Footer minimalis -->
+    <footer class="border-t border-white/10 bg-slate-950/40 backdrop-blur-lg py-5 mt-10">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <span>AetherGlass — Antarmuka Pencarian Transparan &amp; Kontrol Privasi</span>
+            <span>Simulasi metrik VPN &amp; proteksi privasi sisi peramban</span>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * Daftar server VPN virtual yang tersedia.
+         * Setiap server memiliki kode node, nama negara, kota, IP awal, dan rentang ping dasar.
+         */
+        const VPN_SERVERS = Object.freeze([
+            { id: 'ch', code: 'CH-01', name: 'Switzerland', city: 'Zurich', baseIp: '185.159.157.', basePing: 14 },
+            { id: 'sg', code: 'SG-02', name: 'Singapore', city: 'Singapore', baseIp: '103.21.244.', basePing: 26 },
+            { id: 'jp', code: 'JP-01', name: 'Japan', city: 'Tokyo', baseIp: '45.120.176.', basePing: 41 },
+            { id: 'nl', code: 'NL-03', name: 'Netherlands', city: 'Amsterdam', baseIp: '194.187.248.', basePing: 54 },
+            { id: 'is', code: 'IS-01', name: 'Iceland', city: 'Reykjavik', baseIp: '82.221.139.', basePing: 63 },
+            { id: 'de', code: 'DE-02', name: 'Germany', city: 'Frankfurt', baseIp: '91.219.236.', basePing: 48 }
+        ]);
+
+        /**
+         * Basis data hasil pencarian contoh/interaktif.
+         * Menyertakan URL mentah dengan parameter pelacak untuk mendemonstrasikan pembersihan URL.
+         */
+        const SEARCH_CATALOG = Object.freeze([
+            {
+                id: 'res-1',
+                category: 'VPN & Enkripsi',
+                title: 'Arsitektur Terowongan Terenkripsi & Protokol Modern',
+                source: 'docs.aetherglass.org/enkripsi-vpn',
+                rawUrl: 'https://example.org/artikel/enkripsi-vpn?utm_source=search&utm_medium=organic&fbclid=IwAR9x21&ref=home',
+                summary: 'Pelajari bagaimana enkripsi simetris modern, autentikasi kunci, dan isolasi sesi menjaga keutuhan data selama berpindah jaringan.',
+                trackersCleaned: 4,
+                keywords: ['vpn', 'enkripsi', 'keamanan', 'protokol', 'jaringan', 'terowongan']
+            },
+            {
+                id: 'res-2',
+                category: 'DNS & Jaringan',
+                title: 'Mencegah Kebocoran DNS dan WebRTC pada Peramban',
+                source: 'privacy.aetherglass.org/dns-webrtc-guard',
+                rawUrl: 'https://example.org/panduan/dns-webrtc?gclid=EAIaIQobChMI123&utm_campaign=privacy_guide',
+                summary: 'Panduan praktis memverifikasi jalur kueri DNS dan membatasi paparan alamat lokal/publik melalui koneksi WebRTC.',
+                trackersCleaned: 3,
+                keywords: ['dns', 'webrtc', 'kebocoran', 'bocor', 'ip', 'jaringan', 'proteksi']
+            },
+            {
+                id: 'res-3',
+                category: 'Privasi Data',
+                title: 'Membersihkan Parameter Pelacak URL Secara Otomatis',
+                source: 'shield.aetherglass.org/clean-url-params',
+                rawUrl: 'https://example.org/privasi/parameter-url?utm_source=newsletter&utm_term=clean&mc_cid=abc123',
+                summary: 'Bagaimana parameter kampanye dan pengidentifikasi klik bekerja, serta cara menghilangkannya sebelum tautan dibuka.',
+                trackersCleaned: 5,
+                keywords: ['pelacak', 'tracker', 'url', 'utm', 'privasi', 'data', 'parameter']
+            },
+            {
+                id: 'res-4',
+                category: 'Desain & Performa',
+                title: 'Estetika Glassmorphism yang Ringan dan Mudah Dibaca',
+                source: 'ui.aetherglass.org/frosted-glass-ui',
+                rawUrl: 'https://example.org/desain/frosted-glass?utm_source=ui_lab&msclkid=98765',
+                summary: 'Menyeimbangkan efek blur latar belakang, kontras teks, dan batas tipis agar antarmuka tetap nyaman dipandang dalam jangka panjang.',
+                trackersCleaned: 2,
+                keywords: ['transparan', 'glass', 'blur', 'desain', 'ui', 'nyaman', 'pencarian']
+            },
+            {
+                id: 'res-5',
+                category: 'Latensi & Rute',
+                title: 'Memilih Lokasi Server VPN untuk Latensi Optimal',
+                source: 'network.aetherglass.org/server-latency',
+                rawUrl: 'https://example.org/jaringan/latensi-server?utm_source=stats&ref_src=sidebar',
+                summary: 'Perbandingan waktu respons (ping) antar wilayah geografis dan pengaruh jarak rute terhadap kelancaran penelusuran.',
+                trackersCleaned: 2,
+                keywords: ['ping', 'latensi', 'server', 'lokasi', 'switzerland', 'singapore', 'japan']
+            },
+            {
+                id: 'res-6',
+                category: 'Higienitas Sesi',
+                title: 'Praktik Terbaik Menghapus Jejak Sesi & Merotasi IP',
+                source: 'security.aetherglass.org/session-hygiene',
+                rawUrl: 'https://example.org/keamanan/hapus-jejak?utm_source=audit&gclid=test456',
+                summary: 'Langkah sederhana menyegarkan identitas sesi lokal dan mengganti titik keluar virtual untuk mengurangi korelasi aktivitas.',
+                trackersCleaned: 4,
+                keywords: ['jejak', 'sesi', 'rotasi', 'ip', 'keamanan', 'hapus', 'privasi']
+            }
+        ]);
+
+        /**
+         * Parameter pelacak umum yang dibersihkan saat opsi pembersih aktif.
+         */
+        const TRACKING_QUERY_KEYS = new Set([
+            'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
+            'fbclid', 'gclid', 'dclid', 'msclkid', 'ref', 'ref_src', 'mc_cid', 'mc_eid'
+        ]);
+
+        /**
+         * State aplikasi terpusat.
+         */
+        const appState = {
+            vpnEnabled: true,
+            selectedServerId: 'ch',
+            virtualIp: '185.159.157.42',
+            pingMs: 14,
+            blockedTrackers: 142,
+            searchQuery: '',
+            privacy: {
+                cleanParams: true,
+                dnsWebrtcGuard: true,
+                scriptShield: true
+            }
+        };
+
+        /**
+         * Menghasilkan alamat IP virtual acak yang valid pada subnet server.
+         * @param {string} baseIp
+         * @returns {string}
+         */
+        function generateVirtualIp(baseIp) {
+            const lastOctet = Math.floor(Math.random() * 220) + 20;
+            return `${baseIp}${lastOctet}`;
+        }
+
+        /**
+         * Menghitung simulasi latensi (ping) dalam milidetik berdasarkan server dan status VPN.
+         * @param {object} server
+         * @param {boolean} vpnActive
+         * @returns {number}
+         */
+        function computePing(server, vpnActive) {
+            const jitter = Math.floor(Math.random() * 9) - 3;
+            const base = vpnActive ? server.basePing : Math.max(6, Math.round(server.basePing * 0.45));
+            return Math.max(5, base + jitter);
+        }
+
+        /**
+         * Mengambil objek server yang sedang dipilih.
+         * @returns {object}
+         */
+        function getActiveServer() {
+            return VPN_SERVERS.find((s) => s.id === appState.selectedServerId) || VPN_SERVERS[0];
+        }
+
+        /**
+         * Menampilkan notifikasi toast non-blocking di pojok kanan bawah.
+         * @param {string} message
+         */
+        function showToast(message) {
+            try {
+                const container = document.getElementById('toastArea');
+                if (!container) return;
+
+                const toast = document.createElement('div');
+                toast.className = 'glass-panel rounded-xl px-4 py-2.5 text-xs text-slate-100 border border-white/15 shadow-lg transition-opacity duration-300';
+                toast.textContent = message;
+                container.appendChild(toast);
+
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    setTimeout(() => {
+                        toast.remove();
+                    }, 300);
+                }, 2600);
+            } catch (err) {
+                console.error('Gagal menampilkan notifikasi:', err);
+            }
+        }
+
+        /**
+         * Membersihkan parameter pelacak dari sebuah URL jika opsi aktif.
+         * @param {string} rawUrl
+         * @returns {{ cleanedUrl: string, removedCount: number }}
+         */
+        function sanitizeUrl(rawUrl) {
+            try {
+                const parsed = new URL(rawUrl);
+                let removedCount = 0;
+
+                if (appState.privacy.cleanParams) {
+                    const keysToDelete = [];
+                    parsed.searchParams.forEach((_, key) => {
+                        const lower = key.toLowerCase();
+                        if (TRACKING_QUERY_KEYS.has(lower) || lower.startsWith('utm_')) {
+                            keysToDelete.push(key);
+                        }
+                    });
+                    keysToDelete.forEach((key) => {
+                        parsed.searchParams.delete(key);
+                        removedCount += 1;
+                    });
+                }
+
+                return {
+                    cleanedUrl: parsed.toString(),
+                    removedCount
+                };
+            } catch (_) {
+                return {
+                    cleanedUrl: rawUrl,
+                    removedCount: 0
+                };
+            }
+        }
+
+        /**
+         * Merender daftar pilihan lokasi server VPN.
+         */
+        function renderServerGrid() {
+            const grid = document.getElementById('serverGrid');
+            if (!grid) return;
+
+            grid.innerHTML = '';
+            VPN_SERVERS.forEach((server) => {
+                const isSelected = server.id === appState.selectedServerId;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.onclick = () => selectServer(server.id);
+                btn.className = isSelected
+                    ? 'text-left p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-white transition'
+                    : 'text-left p-3 rounded-xl glass-card text-slate-200 transition';
+
+                btn.innerHTML = `
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-xs sm:text-sm font-medium truncate">${escapeHtml(server.name)}</span>
+                        <span class="font-mono-code text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-slate-300">${escapeHtml(server.code)}</span>
+                    </div>
+                    <div class="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+                        <span class="truncate">${escapeHtml(server.city)}</span>
+                        <span class="font-mono-code text-slate-300">${server.basePing} ms</span>
+                    </div>
+                `;
+                grid.appendChild(btn);
+            });
+        }
+
+        /**
+         * Memilih lokasi server VPN dan memperbarui IP virtual serta ping.
+         * @param {string} serverId
+         */
+        function selectServer(serverId) {
+            const target = VPN_SERVERS.find((s) => s.id === serverId);
+            if (!target) return;
+
+            appState.selectedServerId = target.id;
+            appState.virtualIp = generateVirtualIp(target.baseIp);
+            appState.pingMs = computePing(target, appState.vpnEnabled);
+
+            if (!appState.vpnEnabled) {
+                appState.vpnEnabled = true;
+            }
+
+            if (appState.privacy.dnsWebrtcGuard) {
+                appState.blockedTrackers += 1;
+            }
+
+            syncAllUI();
+            renderResults();
+            showToast(`Terhubung ke ${target.name} (${appState.virtualIp})`);
+        }
+
+        /**
+         * Mengaktifkan atau menonaktifkan terowongan VPN.
+         */
+        function toggleVpn() {
+            appState.vpnEnabled = !appState.vpnEnabled;
+            const server = getActiveServer();
+            appState.virtualIp = appState.vpnEnabled
+                ? generateVirtualIp(server.baseIp)
+                : '192.168.1.24 (Lokal)';
+            appState.pingMs = computePing(server, appState.vpnEnabled);
+
+            syncAllUI();
+            renderResults();
+            showToast(appState.vpnEnabled ? `VPN diaktifkan (${server.name})` : 'VPN dinonaktifkan');
+        }
+
+        /**
+         * Mengukur ulang simulasi latensi/ping.
+         */
+        function measurePingLatency() {
+            const server = getActiveServer();
+            appState.pingMs = computePing(server, appState.vpnEnabled);
+            syncAllUI();
+            showToast(`Latensi terukur: ${appState.pingMs} ms`);
+        }
+
+        /**
+         * Memperbarui opsi perlindungan privasi dari checkbox.
+         */
+        function updatePrivacyOptions() {
+            const cleanEl = document.getElementById('toggleParamCleaner');
+            const dnsEl = document.getElementById('toggleDnsWebrtcGuard');
+            const scriptEl = document.getElementById('toggleScriptShield');
+
+            appState.privacy.cleanParams = Boolean(cleanEl && cleanEl.checked);
+            appState.privacy.dnsWebrtcGuard = Boolean(dnsEl && dnsEl.checked);
+            appState.privacy.scriptShield = Boolean(scriptEl && scriptEl.checked);
+
+            if (appState.privacy.scriptShield) {
+                appState.blockedTrackers += 2;
+            }
+
+            syncAllUI();
+            renderResults();
+            showToast('Pengaturan privasi diperbarui');
+        }
+
+        /**
+         * Menghapus jejak sesi lokal, merotasi IP virtual, dan menyegarkan hasil.
+         */
+        function clearSessionTraces() {
+            const server = getActiveServer();
+            appState.virtualIp = appState.vpnEnabled
+                ? generateVirtualIp(server.baseIp)
+                : '192.168.1.24 (Lokal)';
+            appState.pingMs = computePing(server, appState.vpnEnabled);
+            appState.blockedTrackers += 3;
+
+            syncAllUI();
+            renderResults();
+            showToast('Jejak sesi dibersihkan & IP virtual dirotasi');
+        }
+
+        /**
+         * Menangani perubahan teks pada kotak pencarian.
+         */
+        function handleSearchInput() {
+            const input = document.getElementById('searchInput');
+            const clearBtn = document.getElementById('clearInputBtn');
+            if (!input || !clearBtn) return;
+
+            appState.searchQuery = input.value;
+            if (input.value.trim().length > 0) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+
+            renderResults();
+        }
+
+        /**
+         * Menangani submit formulir pencarian.
+         * @param {Event} event
+         */
+        function handleSearchSubmit(event) {
+            event.preventDefault();
+            const input = document.getElementById('searchInput');
+            if (!input) return;
+
+            appState.searchQuery = input.value.trim();
+            if (appState.privacy.scriptShield) {
+                appState.blockedTrackers += 1;
+            }
+
+            syncAllUI();
+            renderResults();
+        }
+
+        /**
+         * Mengisi kata kunci preset dan menjalankan pencarian.
+         * @param {string} preset
+         */
+        function applyPresetQuery(preset) {
+            const input = document.getElementById('searchInput');
+            if (!input) return;
+
+            input.value = preset;
+            appState.searchQuery = preset;
+            if (appState.privacy.scriptShield) {
+                appState.blockedTrackers += 1;
+            }
+
+            handleSearchInput();
+            syncAllUI();
+        }
+
+        /**
+         * Membersihkan kotak input pencarian.
+         */
+        function clearSearchInput() {
+            const input = document.getElementById('searchInput');
+            if (!input) return;
+
+            input.value = '';
+            appState.searchQuery = '';
+            handleSearchInput();
+            input.focus();
+        }
+
+        /**
+         * Mengembalikan tampilan pencarian ke keadaan awal.
+         */
+        function resetSearchView() {
+            clearSearchInput();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        /**
+         * Menyaring katalog pencarian berdasarkan kata kunci.
+         * @param {string} query
+         * @returns {Array<object>}
+         */
+        function filterSearchResults(query) {
+            const normalized = query.trim().toLowerCase();
+            if (!normalized) {
+                return SEARCH_CATALOG.slice();
+            }
+
+            const terms = normalized.split(/\s+/).filter(Boolean);
+            return SEARCH_CATALOG.filter((item) => {
+                const haystack = [
+                    item.title,
+                    item.category,
+                    item.source,
+                    item.summary,
+                    ...item.keywords
+                ].join(' ').toLowerCase();
+
+                return terms.some((term) => haystack.includes(term));
+            });
+        }
+
+        /**
+         * Merender daftar hasil pencarian ke halaman.
+         */
+        function renderResults() {
+            const listEl = document.getElementById('resultsList');
+            const headingEl = document.getElementById('resultsHeading');
+            const badgeEl = document.getElementById('resultsBadge');
+            const metaEl = document.getElementById('resultsMeta');
+            if (!listEl || !headingEl || !badgeEl || !metaEl) return;
+
+            const query = appState.searchQuery.trim();
+            const server = getActiveServer();
+            const matches = filterSearchResults(query);
+
+            headingEl.textContent = query
+                ? `Hasil Pencarian untuk "${query}"`
+                : 'Hasil Pencarian Direkomendasikan';
+            badgeEl.textContent = `${matches.length} hasil`;
+
+            const routeLabel = appState.vpnEnabled ? `${server.name} (${server.code})` : 'Koneksi Langsung';
+            const cleanLabel = appState.privacy.cleanParams ? 'Parameter pelacak dibersihkan' : 'Parameter URL asli';
+            metaEl.textContent = `Jalur: ${routeLabel} • ${cleanLabel}`;
+
+            listEl.innerHTML = '';
+
+            if (matches.length === 0) {
+                const emptyCard = document.createElement('div');
+                emptyCard.className = 'md:col-span-2 glass-card rounded-2xl p-6 text-center space-y-2';
+                emptyCard.innerHTML = `
+                    <p class="text-sm font-medium text-white">Tidak ada hasil yang cocok dengan "${escapeHtml(query)}"</p>
+                    <p class="text-xs text-slate-400">Coba kata kunci lain seperti VPN, DNS, pelacak, atau privasi.</p>
+                `;
+                listEl.appendChild(emptyCard);
+                return;
+            }
+
+            matches.forEach((item) => {
+                const { cleanedUrl, removedCount } = sanitizeUrl(item.rawUrl);
+                const card = document.createElement('article');
+                card.className = 'glass-card rounded-2xl p-5 flex flex-col justify-between space-y-3';
+
+                const trackerNote = appState.privacy.cleanParams && removedCount > 0
+                    ? `${removedCount} parameter dibersihkan`
+                    : 'Mode standar';
+
+                card.innerHTML = `
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between gap-2 text-[11px]">
+                            <span class="px-2.5 py-0.5 rounded-full bg-white/10 text-slate-200">${escapeHtml(item.category)}</span>
+                            <span class="font-mono-code text-emerald-300/90">${escapeHtml(trackerNote)}</span>
+                        </div>
+                        <h3 class="text-sm sm:text-base font-medium text-white leading-snug">
+                            ${escapeHtml(item.title)}
+                        </h3>
+                        <p class="font-mono-code text-[11px] text-sky-300/80 truncate">
+                            ${escapeHtml(cleanedUrl)}
+                        </p>
+                        <p class="text-xs text-slate-400 leading-relaxed">
+                            ${escapeHtml(item.summary)}
+                        </p>
+                    </div>
+
+                    <div class="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400">
+                        <span class="truncate">${escapeHtml(item.source)}</span>
+                        <button
+                            type="button"
+                            onclick="inspectSanitizedLink('${escapeHtml(cleanedUrl.replace(/'/g, "\\'"))}', ${removedCount})"
+                            class="text-slate-200 hover:text-white font-medium shrink-0 transition"
+                        >
+                            Periksa Tautan &rarr;
+                        </button>
+                    </div>
+                `;
+                listEl.appendChild(card);
+            });
+        }
+
+        /**
+         * Menampilkan ringkasan tautan bersih saat tombol "Periksa Tautan" diklik.
+         * @param {string} url
+         * @param {number} removedCount
+         */
+        function inspectSanitizedLink(url, removedCount) {
+            if (appState.privacy.cleanParams && removedCount > 0) {
+                appState.blockedTrackers += removedCount;
+                syncAllUI();
+            }
+            showToast(`URL aman: ${url}`);
+        }
+
+        /**
+         * Menyelaraskan seluruh elemen UI dengan state aplikasi saat ini.
+         */
+        function syncAllUI() {
+            const server = getActiveServer();
+
+            // Header
+            const headerDot = document.getElementById('headerVpnDot');
+            const headerText = document.getElementById('headerVpnText');
+            const headerIp = document.getElementById('headerIpText');
+            const headerBlocked = document.getElementById('headerBlockedCount');
+
+            if (headerDot) {
+                headerDot.className = appState.vpnEnabled
+                    ? 'w-2 h-2 rounded-full bg-emerald-400'
+                    : 'w-2 h-2 rounded-full bg-slate-500';
+            }
+            if (headerText) {
+                headerText.textContent = appState.vpnEnabled ? `VPN ${server.name}` : 'VPN Off';
+            }
+            if (headerIp) {
+                headerIp.textContent = appState.virtualIp;
+            }
+            if (headerBlocked) {
+                headerBlocked.textContent = String(appState.blockedTrackers);
+            }
+
+            // Panel VPN
+            const badgeDot = document.getElementById('vpnStatusBadgeDot');
+            const subtitle = document.getElementById('vpnConnectionSubtitle');
+            const toggleBtn = document.getElementById('vpnToggleBtn');
+            const serverNameEl = document.getElementById('activeServerName');
+            const serverCityEl = document.getElementById('activeServerCity');
+            const ipEl = document.getElementById('virtualIpDisplay');
+            const ipMaskEl = document.getElementById('ipMaskNote');
+            const pingEl = document.getElementById('pingDisplay');
+            const pingQualityEl = document.getElementById('pingQualityText');
+
+            if (badgeDot) {
+                badgeDot.className = appState.vpnEnabled
+                    ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.7)]'
+                    : 'w-2.5 h-2.5 rounded-full bg-slate-500';
+            }
+            if (subtitle) {
+                subtitle.textContent = appState.vpnEnabled
+                    ? 'Terhubung aman melalui terowongan virtual'
+                    : 'Terowongan VPN dimatikan — koneksi langsung';
+            }
+            if (toggleBtn) {
+                toggleBtn.setAttribute('aria-pressed', String(appState.vpnEnabled));
+                toggleBtn.textContent = appState.vpnEnabled ? 'VPN: ON' : 'VPN: OFF';
+                toggleBtn.className = appState.vpnEnabled
+                    ? 'px-4 py-1.5 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/30 transition'
+                    : 'px-4 py-1.5 rounded-full text-xs font-medium bg-white/10 text-slate-300 border border-white/15 hover:bg-white/15 transition';
+            }
+            if (serverNameEl) serverNameEl.textContent = server.name;
+            if (serverCityEl) serverCityEl.textContent = `${server.city} • ${server.code}`;
+            if (ipEl) {
+                ipEl.textContent = appState.virtualIp;
+                ipEl.className = appState.vpnEnabled
+                    ? 'font-mono-code text-sm font-medium text-emerald-300'
+                    : 'font-mono-code text-sm font-medium text-slate-300';
+            }
+            if (ipMaskEl) {
+                ipMaskEl.textContent = appState.vpnEnabled ? 'IP asli disembunyikan' : 'Mode tanpa penyamaran IP';
+            }
+            if (pingEl) pingEl.textContent = `${appState.pingMs} ms`;
+            if (pingQualityEl) {
+                pingQualityEl.textContent = appState.pingMs <= 30 ? 'Sangat stabil' : appState.pingMs <= 55 ? 'Stabil' : 'Cukup baik';
+            }
+
+            // Panel Privasi
+            const totalBlockedEl = document.getElementById('blockedTrackersTotal');
+            const previewEl = document.getElementById('lastSanitizedPreview');
+            if (totalBlockedEl) totalBlockedEl.textContent = String(appState.blockedTrackers);
+            if (previewEl) {
+                const activeFeatures = [];
+                if (appState.privacy.cleanParams) activeFeatures.push('URL Bersih');
+                if (appState.privacy.dnsWebrtcGuard) activeFeatures.push('DNS Aman');
+                if (appState.privacy.scriptShield) activeFeatures.push('Anti-Pelacak');
+                previewEl.textContent = activeFeatures.length > 0
+                    ? `Aktif: ${activeFeatures.join(' • ')}`
+                    : 'Semua proteksi privasi dijeda';
+            }
+
+            renderServerGrid();
+        }
+
+        /**
+         * Mengamankan teks agar aman dirender di dalam HTML string.
+         * @param {string} value
+         * @returns {string}
+         */
+        function escapeHtml(value) {
+            return String(value || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // Inisialisasi saat DOM siap
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                const initialServer = getActiveServer();
+                appState.virtualIp = generateVirtualIp(initialServer.baseIp);
+                appState.pingMs = computePing(initialServer, appState.vpnEnabled);
+                syncAllUI();
+                renderResults();
+            } catch (err) {
+                console.error('Kesalahan inisialisasi AetherGlass:', err);
+            }
+        });
+    </script>
+</body>
+</html>
